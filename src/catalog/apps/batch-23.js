@@ -1,5 +1,7 @@
 // Batch 23 of the Composio catalog: design and creativity (visual CMS, image editing, video, 3D, presentations,
 // templates, image optimization and brand logos).
+import { z } from "zod";
+import { ensureOk } from "../define.js";
 
 const count = (d, one, many) => (Array.isArray(d) ? `${d.length} ${d.length === 1 ? one : many}` : null);
 
@@ -189,13 +191,30 @@ export default [
     baseUrl: "https://api.magichour.ai/v1",
     auth: { type: "bearer" },
     fields: [{ id: "token", label: "API key", secret: true }],
-    keyUrl: "https://magichour.ai/developer",
-    help: "1) In Magic Hour open “Developer” and create an API key. 2) Copy it. 3) Each project uses credits; the connection test does not.",
+    keyUrl: "https://magichour.ai/developer?tab=api-keys",
+    help: "1) Open “API Keys” in Magic Hour. 2) Create a key and paste it here. 3) Estimate video credits before generating. "
+      + "Estimates and the connection test are free. Generation spends credits.",
     // With a valid key, a non-existent project answers 404.
     test: { path: "/image-projects/check", acceptStatus: [404], message: "API key is valid" },
-    examples: "Examples: POST /ai-image-generator {\"name\": \"…\", \"image_count\": 1, \"orientation\": \"landscape\", \"style\": {\"prompt\": \"…\"}}, "
-      + "GET /image-projects/{id}, POST /face-swap {…}, GET /video-projects/{id}, POST /files/upload-urls {\"items\": [{\"type\": \"image\", "
-      + "\"extension\": \"png\"}]}.",
+    examples: "Examples: POST /ai-image-generator {\"name\": \"…\", \"image_count\": 1, \"aspect_ratio\": \"16:9\", \"style\": {\"prompt\": \"…\"}}, "
+      + "POST /face-swap {…}, POST /files/upload-urls {\"items\": [{\"type\": \"image\", \"extension\": \"png\"}]}. "
+      + "Reuse the returned project id with GET /image-projects/{id} or GET /video-projects/{id}. When status is complete, read downloads[].url.",
+    tools: [
+      { name: "magichour_estimate_video", title: "Magic Hour: estimate video credits", annotations: { readOnlyHint: true },
+        description: "Estimate the credits for a video without creating a project or spending credits. Match the planned request's "
+          + "settings. An estimate does not check the balance or plan eligibility.",
+        schema: { tool: z.enum(["text-to-video", "image-to-video"]),
+          end_seconds: z.number().int().positive().describe("Output duration in seconds"),
+          model: z.string().optional().describe("Model ID, e.g. minimax-h3. Omit to use the API default."),
+          resolution: z.string().optional().describe("Output resolution, e.g. 480p. Omit to use the API default."),
+          audio: z.boolean().optional().describe("Whether to generate audio"),
+          has_video_reference: z.boolean().optional().describe("Text to Video only: whether the request includes a video reference") },
+        async run({ tool, end_seconds, model, resolution, audio, has_video_reference }, request) {
+          const query = { tool, end_seconds, model, resolution, audio };
+          if (tool === "text-to-video") query.has_video_reference = has_video_reference;
+          return ensureOk(await request({ path: "/estimate/video", query }), "Magic Hour");
+        } },
+    ],
   },
   {
     id: "meshy", name: "Meshy", category: "design", description: "AI 3D models from text or images, textures and rigging",
